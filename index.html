@@ -1,327 +1,268 @@
+
 <!DOCTYPE html>
 <html lang="th">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>PRO CHESS — Classic Edition</title>
-<link rel="preconnect" href="https://googleapis.com">
-<link rel="preconnect" href="https://gstatic.com" crossorigin>
-<link href="https://googleapis.com" rel="stylesheet">
+<title>PRO CHESS</title>
+<script type="module">
+import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
+
+const game = new Chess();
+let selected = null;
+let flipped = false;
+
+const symbols = {
+  w: {k:"♔",q:"♕",r:"♖",b:"♗",n:"♘",p:"♙"},
+  b: {k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"}
+};
+
+const board = document.getElementById("board");
+const status = document.getElementById("status");
+const history = document.getElementById("history");
+
+function render() {
+  board.innerHTML = "";
+  const files = flipped ? "hgfedcba" : "abcdefgh";
+  const ranks = flipped ? "12345678" : "87654321";
+
+  for (const rank of ranks) {
+    for (const file of files) {
+      const square = file + rank;
+      const piece = game.get(square);
+      const cell = document.createElement("button");
+
+      cell.className = "square " +
+        ((files.indexOf(file) + ranks.indexOf(rank)) % 2
+        ? "dark" : "light");
+
+      if (selected === square) cell.classList.add("selected");
+
+      const moves = selected
+        ? game.moves({square:selected, verbose:true}) : [];
+
+      if (moves.some(m => m.to === square))
+        cell.classList.add(piece ? "capture" : "hint");
+
+      if (piece) {
+        cell.textContent = symbols[piece.color][piece.type];
+        cell.classList.add(piece.color === "w" ? "whitepiece" : "blackpiece");
+      }
+
+      cell.onclick = () => clickSquare(square);
+      board.appendChild(cell);
+    }
+  }
+
+  updateStatus();
+  updateHistory();
+}
+
+function clickSquare(square) {
+  if (game.isGameOver()) return;
+
+  const piece = game.get(square);
+
+  if (selected) {
+    const moves = game.moves({square:selected, verbose:true});
+    const legal = moves.find(m => m.to === square);
+
+    if (legal) {
+      try {
+        game.move({
+          from: selected,
+          to: square,
+          promotion: "q"
+        });
+        selected = null;
+        render();
+        return;
+      } catch(e) {}
+    }
+  }
+
+  selected = piece && piece.color === game.turn() ? square : null;
+  render();
+}
+
+function updateStatus() {
+  let message = game.turn() === "w" ? "White to move" : "Black to move";
+
+  if (game.isCheckmate()) message = "CHECKMATE! " +
+    (game.turn() === "w" ? "Black wins!" : "White wins!");
+  else if (game.isDraw()) message = "DRAW!";
+  else if (game.isCheck()) message += " - CHECK!";
+
+  status.textContent = message;
+}
+
+function updateHistory() {
+  const moves = game.history();
+  history.innerHTML = "";
+
+  if (!moves.length) {
+    history.innerHTML = "<p>No moves yet</p>";
+    return;
+  }
+
+  for (let i=0; i<moves.length; i+=2) {
+    const row = document.createElement("div");
+    row.className = "move";
+    row.textContent = `${Math.floor(i/2)+1}. ${moves[i]} ${moves[i+1] || ""}`;
+    history.appendChild(row);
+  }
+}
+
+document.getElementById("new").onclick = () => {
+  game.reset();
+  selected = null;
+  render();
+};
+
+document.getElementById("undo").onclick = () => {
+  game.undo();
+  selected = null;
+  render();
+};
+
+document.getElementById("flip").onclick = () => {
+  flipped = !flipped;
+  render();
+};
+
+document.getElementById("copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(game.pgn());
+    alert("Game copied!");
+  } catch(e) {
+    alert("Copy unavailable");
+  }
+};
+
+render();
+</script>
 
 <style>
-:root {
-  --bg-main: #12100e;
-  --bg-card: rgba(34, 29, 24, 0.85);
-  --border-gold: rgba(217, 174, 114, 0.25);
-  --accent-gold: #e0b878;
-  --text-main: #f5efe6;
-  --text-muted: #9e9180;
-  --sq-light: #ecd6b0;
-  --sq-dark: #9c6b47;
-}
-
-* { box-sizing: border-box; margin: 0; padding: 0; }
-
+* { box-sizing:border-box; }
 body {
-  background: radial-gradient(circle at top, #241e18 0%, var(--bg-main) 75%);
-  color: var(--text-main);
-  font-family: 'Plus Jakarta Sans', sans-serif;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
+  margin:0;
+  background:#171512;
+  color:#f3e8d4;
+  font-family:Georgia,serif;
 }
-
 header {
-  text-align: center;
-  padding: 28px 16px 20px;
-  border-bottom: 1px solid var(--border-gold);
-  background: linear-gradient(180deg, rgba(217,174,114,0.06) 0%, transparent 100%);
+  text-align:center;
+  padding:24px 10px;
+  border-bottom:1px solid #58432e;
 }
-
 header h1 {
-  font-family: 'Cinzel', serif;
-  font-size: clamp(26px, 5vw, 34px);
-  letter-spacing: 5px;
-  color: var(--accent-gold);
-  text-shadow: 0 2px 12px rgba(224, 184, 120, 0.25);
+  margin:0;
+  font-size:32px;
+  letter-spacing:4px;
+  color:#d9ae72;
 }
-
 header p {
-  color: var(--text-muted);
-  font-size: 11px;
-  letter-spacing: 3.5px;
-  margin-top: 6px;
-  font-weight: 600;
+  color:#a99a85;
+  font-size:11px;
+  letter-spacing:3px;
 }
-
 main {
-  width: min(94%, 490px);
-  margin: 24px auto;
-  flex: 1;
+  width:min(94%,520px);
+  margin:22px auto;
 }
-
-.status-bar {
-  background: var(--bg-card);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--border-gold);
-  border-radius: 12px;
-  padding: 14px 18px;
-  margin-bottom: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-  transition: all 0.25s ease;
-}
-
-.status-bar.alert-check {
-  border-color: #e05252;
-  background: rgba(224, 82, 82, 0.15);
-}
-
-.status-bar.alert-over {
-  border-color: var(--accent-gold);
-  background: rgba(224, 184, 120, 0.18);
-}
-
-#status-text {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: var(--text-main);
-}
-
-.dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  display: inline-block;
-}
-.dot-white {
-  background: #ffffff;
-  box-shadow: 0 0 8px rgba(255,255,255,0.8);
-}
-.dot-black {
-  background: #1a1715;
-  border: 2px solid #8c7b68;
-}
-
-.board-wrapper {
-  padding: 10px;
-  background: linear-gradient(145deg, #4a3321, #2b1d12);
-  border-radius: 14px;
-  border: 1px solid #6e4e34;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
-}
-
-#board {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  width: 100%;
-  aspect-ratio: 1;
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.square {
-  border: none;
-  padding: 0;
-  aspect-ratio: 1;
-  position: relative;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  cursor: pointer;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.light { background: var(--sq-light); }
-.dark { background: var(--sq-dark); }
-
-.coord {
-  position: absolute;
-  font-size: 10px;
-  font-weight: 700;
-  opacity: 0.75;
-  pointer-events: none;
-}
-.light .coord { color: var(--sq-dark); }
-.dark .coord { color: var(--sq-light); }
-.coord-rank { top: 3px; left: 4px; }
-.coord-file { bottom: 2px; right: 4px; }
-
-.piece {
-  font-size: clamp(28px, 8.2vw, 48px);
-  line-height: 1;
-  transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
-  z-index: 2;
-}
-
-.square:hover .piece {
-  transform: scale(1.08);
-}
-
-.whitepiece {
-  color: #ffffff;
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.65));
-}
-
-.blackpiece {
-  color: #1c1815;
-  filter: drop-shadow(0 1px 1px rgba(255, 255, 255, 0.45));
-}
-
-.selected {
-  background: #d9c24b !important;
-}
-
-.last-move {
-  box-shadow: inset 0 0 0 100px rgba(235, 210, 75, 0.35);
-}
-
-.in-check {
-  background: radial-gradient(circle, #ff3b3b 0%, #a81c1c 85%) !important;
-}
-
-.hint::after {
-  content: "";
-  width: 26%;
-  height: 26%;
-  border-radius: 50%;
-  background: rgba(20, 18, 15, 0.28);
-  position: absolute;
-  z-index: 1;
-}
-
-.capture::after {
-  content: "";
-  position: absolute;
-  inset: 4px;
-  border: 3.5px solid rgba(214, 48, 48, 0.75);
-  border-radius: 50%;
-  z-index: 1;
-}
-
-.controls {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-  margin-top: 18px;
-}
-
-.action {
-  background: linear-gradient(180deg, #3a2e25 0%, #292019 100%);
-  color: var(--text-main);
-  border: 1px solid var(--border-gold);
-  padding: 12px 14px;
-  border-radius: 10px;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  transition: all 0.2s ease;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.25);
-}
-
-.action:hover {
-  background: linear-gradient(180deg, #4d3d30 0%, #362a21 100%);
-  border-color: var(--accent-gold);
-  transform: translateY(-1px);
-}
-
-.action:active {
-  transform: translateY(0);
-}
-
-.btn-success {
-  background: #28593a !important;
-  border-color: #48a868 !important;
-}
-
 .panel {
-  background: var(--bg-card);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--border-gold);
-  border-radius: 12px;
-  padding: 16px;
-  margin-top: 16px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  background:#27221c;
+  border:1px solid #59442f;
+  border-radius:10px;
+  padding:13px;
+  margin-bottom:15px;
 }
-
-.panel h3 {
-  font-family: 'Cinzel', serif;
-  color: var(--accent-gold);
-  font-size: 15px;
-  letter-spacing: 1px;
-  margin-bottom: 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+#status {
+  color:#e8c38e;
+  font-size:16px;
+  text-align:center;
 }
-
+#board {
+  display:grid;
+  grid-template-columns:repeat(8,1fr);
+  width:100%;
+  aspect-ratio:1;
+  border:6px solid #65452d;
+  box-shadow:0 5px 25px #0009;
+}
+.square {
+  border:0;
+  border-radius:0;
+  padding:0;
+  aspect-ratio:1;
+  position:relative;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  font-size:clamp(27px,8vw,51px);
+  cursor:pointer;
+}
+.light { background:#f0d9b5; }
+.dark { background:#9b6846; }
+.whitepiece {
+  color:white;
+  text-shadow:1px 2px 3px #222;
+}
+.blackpiece {
+  color:#211c17;
+  text-shadow:0 1px 1px white;
+}
+.selected { background:#d8c44b!important; }
+.hint::after {
+  content:"";
+  width:25%;
+  height:25%;
+  border-radius:50%;
+  background:#3338;
+  position:absolute;
+}
+.capture::after {
+  content:"";
+  position:absolute;
+  inset:3px;
+  border:4px solid #c33a3a99;
+  border-radius:50%;
+}
+button:focus-visible {
+  outline:3px solid #eac078;
+  outline-offset:-3px;
+}
+.controls {
+  display:grid;
+  grid-template-columns:repeat(2,1fr);
+  gap:9px;
+}
+.action {
+  background:#795333;
+  color:white;
+  border:1px solid #b28b60;
+  padding:12px;
+  border-radius:7px;
+  cursor:pointer;
+  font-size:14px;
+}
+.action:hover { background:#956b43; }
+h3 { color:#d9ae72; }
 #history {
-  max-height: 150px;
-  overflow-y: auto;
-  font-size: 13px;
-  padding-right: 4px;
+  max-height:160px;
+  overflow-y:auto;
+  font-family:Arial,sans-serif;
+  font-size:13px;
 }
-
-#history::-webkit-scrollbar { width: 5px; }
-#history::-webkit-scrollbar-thumb {
-  background: #594634;
-  border-radius: 4px;
+.move {
+  padding:7px;
+  border-bottom:1px solid #51402e;
 }
-
-.empty-history {
-  color: var(--text-muted);
-  font-style: italic;
-  text-align: center;
-  padding: 12px 0;
-}
-
-.move-row {
-  display: grid;
-  grid-template-columns: 36px 1fr 1fr;
-  padding: 6px 8px;
-  border-radius: 6px;
-  border-bottom: 1px solid rgba(255,255,255,0.04);
-}
-.move-row:nth-child(even) {
-  background: rgba(255, 255, 255, 0.02);
-}
-.move-num { color: var(--text-muted); }
-.move-san { font-weight: 500; }
-
-.rules-list {
-  list-style: none;
-  font-size: 13px;
-  line-height: 1.75;
-  color: #cbbba6;
-}
-.rules-list li {
-  padding-left: 16px;
-  position: relative;
-}
-.rules-list li::before {
-  content: "•";
-  color: var(--accent-gold);
-  position: absolute;
-  left: 0;
-  font-weight: bold;
-}
-
 footer {
-  text-align: center;
-  padding: 24px 16px;
-  color: var(--text-muted);
-  font-size: 11px;
-  letter-spacing: 2px;
+  text-align:center;
+  padding:25px;
+  color:#998b77;
+  font-size:11px;
 }
 </style>
 </head>
@@ -333,116 +274,37 @@ footer {
 </header>
 
 <main>
-  <div class="status-bar">
-    <span id="turn-dot" class="dot dot-white"></span>
-    <span id="status-text">White's Turn</span>
+  <div class="panel">
+    <div id="status">White to move</div>
   </div>
 
-  <div class="board-wrapper">
-    <div id="board"></div>
-  </div>
+  <div id="board"></div>
 
-  <div class="controls">
+  <div class="controls" style="margin-top:15px">
     <button class="action" id="new">↻ New Game</button>
     <button class="action" id="undo">↶ Undo Move</button>
     <button class="action" id="flip">⇅ Flip Board</button>
-    <button class="action" id="copy">📋 Copy PGN</button>
+    <button class="action" id="copy">Copy Game PGN</button>
   </div>
 
-  <div class="panel">
+  <div class="panel" style="margin-top:15px">
     <h3>♕ Move History</h3>
-    <div id="history">
-      <div class="empty-history">No moves played yet</div>
-    </div>
+    <div id="history">No moves yet</div>
   </div>
 
   <div class="panel">
-    <h3>♜ How to Play</h3>
-    <ul class="rules-list">
-      <li>Select your chess piece to view legal moves.</li>
-      <li>Tap a highlighted square to move or capture.</li>
-      <li>Take turns with your opponent.</li>
-      <li>Checkmate the opponent's King to win the match!</li>
-    </ul>
+    <h3>♜ How to play</h3>
+    <p style="font-size:13px;line-height:1.8;color:#c9bba7">
+      1. Select your chess piece.<br>
+      2. Select a highlighted square.<br>
+      3. Take turns with your opponent.<br>
+      4. Capture the opponent's king's position by checkmating it!
+    </p>
   </div>
 </main>
 
 <footer>
   PRO CHESS © 2026 · CLASSIC EDITION
 </footer>
-
-<script type="module">
-import { Chess } from "https://jsdelivr.net";
-
-const game = new Chess();
-let selected = null;
-let flipped = false;
-let lastMove = null;
-
-const symbols = {
-  w: {k:"♔",q:"♕",r:"♖",b:"♗",n:"♘",p:"♙"},
-  b: {k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"}
-};
-
-const board = document.getElementById("board");
-const statusText = document.getElementById("status-text");
-const turnDot = document.getElementById("turn-dot");
-const history = document.getElementById("history");
-
-function render() {
-  board.innerHTML = "";
-  const files = flipped ? "hgfedcba" : "abcdefgh";
-  const ranks = flipped ? "12345678" : "87654321";
-
-  const moves = selected ? game.moves({square: selected, verbose: true}) : [];
-
-  ranks.split("").forEach((rank, rIdx) => {
-    files.split("").forEach((file, fIdx) => {
-      const square = file + rank;
-      const piece = game.get(square);
-      const cell = document.createElement("button");
-
-      const isDark = (fIdx + rIdx) % 2 === 1;
-      cell.className = `square ${isDark ? "dark" : "light"}`;
-
-      if (lastMove && (lastMove.from === square || lastMove.to === square)) {
-        cell.classList.add("last-move");
-      }
-
-      if (selected === square) {
-        cell.classList.add("selected");
-      }
-
-      if (piece && piece.type === "k" && piece.color === game.turn() && game.isCheck()) {
-        cell.classList.add("in-check");
-      }
-
-      if (moves.some(m => m.to === square)) {
-        cell.classList.add(piece ? "capture" : "hint");
-      }
-
-      if (piece) {
-        const span = document.createElement("span");
-        span.className = `piece ${piece.color === "w" ? "whitepiece" : "blackpiece"}`;
-        span.textContent = symbols[piece.color][piece.type];
-        cell.appendChild(span);
-      }
-
-      if (fIdx === 0) {
-        const rankLabel = document.createElement("span");
-        rankLabel.className = "coord coord-rank";
-        rankLabel.textContent = rank;
-        cell.appendChild(rankLabel);
-      }
-      if (rIdx === 7) {
-        const fileLabel = document.createElement("span");
-        fileLabel.className = "coord coord-file";
-        fileLabel.textContent = file;
-        cell.appendChild(fileLabel);
-      }
-
-      cell.onclick = () => clickSquare(square);
-      board.appendChild(cell);
-    });
-  });
-
+</body>
+</html>
