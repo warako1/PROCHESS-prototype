@@ -3,328 +3,303 @@
 <html lang="th">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PRO CHESS 2.0</title>
-<script type="module">
-import {Chess} from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
-
-const $=id=>document.getElementById(id);
-let game=new Chess(), selected=null, flipped=false;
-let busy=false, elo=1200, language="th";
-
-const values={p:100,n:320,b:335,r:500,q:900,k:20000};
-const pieces={
-w:{k:"♔",q:"♕",r:"♖",b:"♗",n:"♘",p:"♙"},
-b:{k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"}
-};
-
-const text={
-th:{
-title:"PRO CHESS",elo:"ระดับ AI Elo",
-new:"เกมใหม่",undo:"ย้อนกลับ",flip:"พลิกกระดาน",
-white:"เล่นฝ่ายขาว",black:"เล่นฝ่ายดำ",
-two:"เล่น 2 คน",thinking:"AI กำลังคิด...",
-turn:"ตาเดิน: ",whiteWin:"ฝ่ายขาวชนะ",
-blackWin:"ฝ่ายดำชนะ",draw:"เสมอ",
-history:"ประวัติการเดิน",easy:"มือใหม่",
-choose:"เลือกระดับ Elo"
-},
-en:{
-title:"PRO CHESS",elo:"AI Elo Rating",
-new:"New Game",undo:"Undo",flip:"Flip Board",
-white:"Play White",black:"Play Black",
-two:"Two Players",thinking:"AI Thinking...",
-turn:"Turn: ",whiteWin:"White Wins",
-blackWin:"Black Wins",draw:"Draw",
-history:"Move History",easy:"Beginner",
-choose:"Choose Elo"
-}
-};
-
-function tr(k){return text[language][k]||k}
-
-function updateLabels(){
-document.querySelectorAll("[data-text]").forEach(el=>{
-el.textContent=tr(el.dataset.text);
-});
-$("eloLabel").textContent=elo+" Elo";
-}
-
-function evaluate(){
-let score=0;
-const board=game.board();
-for(let r=0;r<8;r++){
-for(let f=0;f<8;f++){
-const p=board[r][f];
-if(!p)continue;
-let v=values[p.type];
-const center=3.5-Math.max(Math.abs(f-3.5),Math.abs(r-3.5));
-if(p.type==="n")v+=center*12;
-if(p.type==="b")v+=center*7;
-if(p.type==="p")v+=(p.color==="w"?6-r:r-1)*10;
-score+=p.color==="w"?v:-v;
-}}
-return score;
-}
-
-function minimax(depth,alpha,beta){
-if(game.isCheckmate())return -100000-depth;
-if(game.isDraw())return 0;
-if(depth===0)return (game.turn()==="w"?1:-1)*evaluate();
-
-let moves=game.moves({verbose:true});
-moves.sort((a,b)=>(b.captured?values[b.captured]:0)-
-(a.captured?values[a.captured]:0));
-
-let best=-Infinity;
-for(const m of moves){
-game.move({from:m.from,to:m.to,promotion:m.promotion||"q"});
-let score=-minimax(depth-1,-beta,-alpha);
-game.undo();
-best=Math.max(best,score);
-alpha=Math.max(alpha,score);
-if(alpha>=beta)break;
-}
-return best;
-}
-
-function chooseMove(){
-const moves=game.moves({verbose:true});
-if(!moves.length)return null;
-
-const depth=elo<600?1:elo<1000?2:elo<1500?3:elo<1800?4:5;
-
-// ระดับ Elo ต่ำมีโอกาสเลือกการเดินที่ไม่ดีที่สุด
-let candidates=[];
-
-for(const m of moves){
-game.move({from:m.from,to:m.to,promotion:m.promotion||"q"});
-const score=-minimax(depth-1,-Infinity,Infinity);
-game.undo();
-candidates.push({move:m,score});
-}
-
-candidates.sort((a,b)=>b.score-a.score);
-
-let errorChance=Math.max(0,0.65-(elo-300)/2500);
-if(Math.random()<errorChance){
-const pool=candidates.slice(0,Math.max(1,Math.ceil(candidates.length*errorChance)));
-return pool[Math.floor(Math.random()*pool.length)].move;
-}
-return candidates[0].move;
-}
-
-function render(){
-const board=$("board");
-board.innerHTML="";
-const files=flipped?"hgfedcba":"abcdefgh";
-const ranks=flipped?"12345678":"87654321";
-const legal=selected?game.moves({square:selected,verbose:true}):[];
-
-for(const rank of ranks){
-for(const file of files){
-const sq=file+rank;
-const p=game.get(sq);
-const cell=document.createElement("button");
-cell.className="square "+(
-("abcdefgh".indexOf(file)+Number(rank))%2?"dark":"light"
-);
-if(selected===sq)cell.classList.add("selected");
-if(legal.some(m=>m.to===sq))cell.classList.add("hint");
-
-if(p){
-const span=document.createElement("span");
-span.className="piece "+(p.color==="w"?"white":"black");
-span.textContent=pieces[p.color][p.type];
-cell.appendChild(span);
-}
-cell.onclick=()=>clickSquare(sq);
-board.appendChild(cell);
-}}
-updateStatus();
-updateHistory();
-}
-
-function updateStatus(){
-let msg=tr("turn")+(game.turn()==="w"?tr("white"):tr("black"));
-if(game.isCheckmate())msg=game.turn()==="w"?tr("blackWin"):tr("whiteWin");
-else if(game.isDraw())msg=tr("draw");
-else if(busy)msg=tr("thinking");
-$("status").textContent=msg;
-}
-
-function updateHistory(){
-const history=game.history();
-let html="";
-for(let i=0;i<history.length;i+=2){
-html+=`<div>${i/2+1}. ${history[i]} ${history[i+1]||""}</div>`;
-}
-$("history").innerHTML=html||"ยังไม่มีการเดิน";
-}
-
-function clickSquare(sq){
-if(busy||game.isGameOver())return;
-if(game.get(sq)&&game.get(sq).color===game.turn()){
-selected=sq;render();return;
-}
-if(selected){
-const move=game.moves({square:selected,verbose:true}).find(m=>m.to===sq);
-if(move){
-game.move({from:selected,to:sq,promotion:"q"});
-selected=null;render();botMove();return;
-}}
-selected=null;render();
-}
-
-async function botMove(){
-if(game.isGameOver()||$("mode").value==="two")return;
-if(game.turn()===$("side").value)return;
-
-busy=true;updateStatus();
-await new Promise(r=>setTimeout(r,100));
-
-const move=chooseMove();
-if(move)game.move({
-from:move.from,to:move.to,
-promotion:move.promotion||"q"
-});
-busy=false;
-render();
-}
-
-function reset(){
-game.reset();selected=null;busy=false;
-render();botMove();
-}
-
-$("elo").oninput=e=>{
-elo=Number(e.target.value);
-updateLabels();
-};
-$("mode").onchange=reset;
-$("side").onchange=reset;
-$("new").onclick=reset;
-$("undo").onclick=()=>{
-if(busy)return;
-if(game.history().length)game.undo();
-if($("mode").value!=="two"&&game.turn()!==$("side").value)
-game.undo();
-selected=null;render();
-};
-$("flip").onclick=()=>{flipped=!flipped;render()};
-$("language").onchange=e=>{
-language=e.target.value;updateLabels();render();
-};
-$("copy").onclick=async()=>{
-try{
-await navigator.clipboard.writeText(game.pgn());
-$("status").textContent="PGN copied!";
-}catch{
-$("status").textContent="Copy failed";
-}
-};
-
-updateLabels();
-render();
-</script>
-
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PRO CHECKERS</title>
 <style>
 *{box-sizing:border-box}
 body{
-margin:0;background:#17130f;color:#f6ecdc;
-font-family:Georgia,serif;
+ margin:0;background:#111;color:#f5e7c1;
+ font-family:Arial,sans-serif;text-align:center;
 }
-header{text-align:center;padding:20px;color:#dfb77b}
-h1{font-size:38px;letter-spacing:5px;margin:5px}
-main{max-width:850px;margin:20px auto;padding:12px}
+header{
+ padding:20px;background:#19150f;
+ border-bottom:1px solid #8c6b32;
+}
+h1{margin:0;color:#d9b45b;letter-spacing:3px}
+.subtitle{color:#a99b7b;margin-top:7px}
 .panel{
-background:#292118;border:1px solid #60452c;
-padding:15px;border-radius:14px;margin-bottom:14px
-}
-#board{
-display:grid;grid-template-columns:repeat(8,1fr);
-width:100%;aspect-ratio:1;
-border:5px solid #95633b
-}
-.square{
-border:0;border-radius:0;aspect-ratio:1;
-display:grid;place-items:center;padding:0;
-}
-.light{background:#f0d9b5}
-.dark{background:#956443}
-.selected{background:#d6b64d!important}
-.hint:after{
-content:"";width:25%;aspect-ratio:1;
-border-radius:50%;background:#29231788
-}
-.piece{font-size:clamp(24px,8vw,65px)}
-.white{
-color:#fff2d7;
-text-shadow:1px 2px 3px #694d30
-}
-.black{
-color:#19130d;
-text-shadow:1px 2px 3px #d0aa70
+ max-width:600px;margin:18px auto;padding:15px;
+ background:#1c1a16;border:1px solid #80622e;
+ border-radius:15px;
 }
 .controls{
-display:grid;grid-template-columns:repeat(2,1fr);
-gap:9px;margin-top:14px
+ display:flex;flex-wrap:wrap;gap:8px;
+ justify-content:center;margin:12px 0;
 }
 button,select{
-padding:12px;border-radius:9px;
-background:#493522;color:#fff;
-border:1px solid #b18a58;font-size:14px
+ background:#302719;color:#f5e7c1;
+ border:1px solid #b18a43;border-radius:8px;
+ padding:10px 13px;font-size:14px;
 }
-input{width:100%;accent-color:#dfb77b}
-#status{text-align:center;padding:12px;color:#dfb77b}
-#history{font-family:Arial;line-height:2}
-label{color:#dfb77b}
-@media(min-width:650px){
-main{display:grid;grid-template-columns:1fr 240px;gap:14px}
+button:active{background:#80622e}
+button:disabled{opacity:.4}
+#board{
+ width:min(92vw,480px);height:min(92vw,480px);
+ margin:15px auto;display:grid;
+ grid-template-columns:repeat(8,1fr);
+ border:5px solid #9a7439;
+ border-radius:4px;overflow:hidden;
 }
+.cell{
+ position:relative;display:flex;
+ align-items:center;justify-content:center;
+ cursor:pointer;
+}
+.light{background:#e5d4ad}
+.dark{background:#59412b}
+.cell.selected{background:#b69b45!important}
+.cell.move::after{
+ content:"";width:25%;height:25%;
+ border-radius:50%;background:#d6c27a;
+ position:absolute;
+}
+.piece{
+ width:72%;height:72%;border-radius:50%;
+ border:3px solid rgba(255,255,255,.25);
+ box-shadow:0 4px 5px #0008,inset 0 3px 4px #ffffff35;
+ z-index:2;
+}
+.red{background:radial-gradient(circle at 35% 25%,#ff7777,#a90000 75%)}
+.black{background:radial-gradient(circle at 35% 25%,#777,#111 75%)}
+.king:after{
+ content:"♛";color:gold;font-size:clamp(17px,4vw,28px);
+ display:flex;justify-content:center;align-items:center;
+ height:100%;
+}
+.info{font-size:14px;color:#d9c99e;line-height:1.8}
+#status{font-size:18px;color:#e4bf65;font-weight:bold}
+input[type=range]{accent-color:#d9b45b;width:150px}
 </style>
 </head>
 <body>
 <header>
-<div style="font-size:35px">♛</div>
-<h1>PRO CHESS</h1>
-<p>CLASSIC CHESS EDITION 2.0</p>
-<select id="language">
-<option value="th">🇹🇭 ไทย</option>
-<option value="en">🇬🇧 English</option>
-</select>
+<h1>PRO CHECKERS</h1>
+<div class="subtitle">THE CLASSIC DRAUGHTS EXPERIENCE</div>
 </header>
 
-<main>
-<section class="panel">
-<label>🤖 <span data-text="elo">ระดับ AI Elo</span></label>
-<h2 id="eloLabel">1200 Elo</h2>
-<input id="elo" type="range" min="300" max="2000" step="100" value="1200">
-<div style="display:flex;justify-content:space-between">
-<small>300</small><small>2000</small>
+<div class="panel">
+ <div class="controls">
+  <select id="mode" onchange="newGame()">
+   <option value="ai">เล่นกับ AI</option>
+   <option value="two">เล่น 2 คน</option>
+  </select>
+  <select id="color" onchange="newGame()">
+   <option value="red">เราเล่นสีแดง</option>
+   <option value="black">เราเล่นสีดำ</option>
+  </select>
+  <button onclick="newGame()">เกมใหม่</button>
+  <button onclick="undo()">ย้อนกลับ</button>
+ </div>
+ <div class="controls">
+  <label>ระดับ AI <span id="levelText">5</span></label>
+  <input id="level" type="range" min="1" max="10" value="5"
+   oninput="levelText.textContent=this.value">
+ </div>
+ <div id="status">ตาแดง</div>
+ <div id="board"></div>
+ <div class="info">
+  เวลาคิดของบอท: <span id="think">0.0</span> วินาที<br>
+  เวลาคิดสะสม: <span id="total">0.0</span> วินาที<br>
+  <span id="message">เลือกตัวหมากเพื่อเริ่มเล่น</span>
+ </div>
 </div>
-<div id="board"></div>
-<div id="status">กำลังโหลด...</div>
-<div class="controls">
-<select id="mode">
-<option value="bot">เล่นกับ AI</option>
-<option value="two">เล่น 2 คน</option>
-</select>
-<select id="side">
-<option value="w">เล่นฝ่ายขาว</option>
-<option value="b">เล่นฝ่ายดำ</option>
-</select>
-<button id="new" data-text="new">เกมใหม่</button>
-<button id="undo" data-text="undo">ย้อนกลับ</button>
-<button id="flip" data-text="flip">พลิกกระดาน</button>
-<button id="copy">คัดลอก PGN</button>
-</div>
-</section>
 
-<aside class="panel">
-<h3 data-text="history">ประวัติการเดิน</h3>
-<div id="history">ยังไม่มีการเดิน</div>
-</aside>
-</main>
+<script>
+const $=id=>document.getElementById(id);
+let board,turn,selected=null,legal=[],history=[];
+let busy=false,gameOver=false,thinkingStart=0,totalTime=0,timer=null;
+
+function initialBoard(){
+ let b=Array.from({length:8},()=>Array(8).fill(null));
+ for(let r=0;r<3;r++)
+  for(let c=0;c<8;c++)
+   if((r+c)%2===1)b[r][c]={color:"black",king:false};
+ for(let r=5;r<8;r++)
+  for(let c=0;c<8;c++)
+   if((r+c)%2===1)b[r][c]={color:"red",king:false};
+ return b;
+}
+function clone(b){return b.map(row=>row.map(p=>p?{...p}:null))}
+function inside(r,c){return r>=0&&r<8&&c>=0&&c<8}
+function movesFor(b,color){
+ let normal=[],captures=[];
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+  let p=b[r][c];if(!p||p.color!==color)continue;
+  let dirs=p.king?[-1,1]:(color==="red"?[-1]:[1]);
+  for(let dr of dirs)for(let dc of [-1,1]){
+   let nr=r+dr,nc=c+dc;
+   if(!inside(nr,nc))continue;
+   if(!b[nr][nc]){
+    normal.push({from:[r,c],to:[nr,nc],captures:[]});
+   }else if(b[nr][nc].color!==color){
+    let jr=nr+dr,jc=nc+dc;
+    if(inside(jr,jc)&&!b[jr][jc])
+     captures.push({from:[r,c],to:[jr,jc],captures:[[nr,nc]]});
+   }
+  }
+ }
+ return captures.length?captures:normal;
+}
+function applyMove(b,m){
+ let n=clone(b),[r,c]=m.from,[nr,nc]=m.to;
+ let p=n[r][c];n[r][c]=null;n[nr][nc]=p;
+ for(let [cr,cc] of m.captures)n[cr][cc]=null;
+ if((p.color==="red"&&nr===0)||(p.color==="black"&&nr===7))p.king=true;
+ return n;
+}
+function multiMoves(b,color){
+ let out=[];
+ function walk(pos,move){
+  let [r,c]=pos,p=b[r][c],found=false;
+  let dirs=p.king?[-1,1]:(color==="red"?[-1]:[1]);
+  for(let dr of dirs)for(let dc of [-1,1]){
+   let mr=r+dr,mc=c+dc,jr=r+2*dr,jc=c+2*dc;
+   if(inside(jr,jc)&&b[mr]?.[mc]&&b[mr][mc].color!==color&&!b[jr][jc]){
+    found=true;
+    let next=clone(b),piece=next[r][c];
+    next[r][c]=null;next[mr][mc]=null;next[jr][jc]=piece;
+    if((color==="red"&&jr===0)||(color==="black"&&jr===7))piece.king=true;
+    walk([jr,jc],{from:move.from,to:[jr,jc],captures:[...move.captures,[mr,mc]]});
+   }
+  }
+  if(!found&&move.captures.length)out.push(move);
+ }
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++)
+  if(b[r][c]?.color===color)walk([r,c],{from:[r,c],to:[r,c],captures:[]});
+ if(out.length)return out;
+ return movesFor(b,color);
+}
+function render(){
+ let el=$("board");el.innerHTML="";
+ let all=multiMoves(board,turn);
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+  let cell=document.createElement("div");
+  cell.className="cell "+((r+c)%2?"dark":"light");
+  if(selected&&selected[0]===r&&selected[1]===c)cell.classList.add("selected");
+  let m=all.find(x=>x.from[0]===selected?.[0]&&x.from[1]===selected?.[1]&&x.to[0]===r&&x.to[1]===c);
+  if(m)cell.classList.add("move");
+  let p=board[r][c];
+  if(p){
+   let piece=document.createElement("div");
+   piece.className="piece "+p.color+(p.king?" king":"");
+   cell.appendChild(piece);
+  }
+  cell.onclick=()=>clickCell(r,c);
+  el.appendChild(cell);
+ }
+ $("status").textContent=gameOver?"จบเกม":("ตา"+(turn==="red"?"แดง":"ดำ"));
+}
+function clickCell(r,c){
+ if(busy||gameOver)return;
+ if($("mode").value==="ai"&&turn!==$("color").value)return;
+ let all=multiMoves(board,turn);
+ if(selected){
+  let m=all.find(x=>x.from[0]===selected[0]&&x.from[1]===selected[1]&&x.to[0]===r&&x.to[1]===c);
+  if(m){makeMove(m);return}
+ }
+ if(board[r][c]?.color===turn){selected=[r,c];render()}
+}
+function makeMove(m){
+ history.push({board:clone(board),turn});
+ board=applyMove(board,m);
+ selected=null;
+ let next=turn==="red"?"black":"red";
+ let more=multiMoves(board,turn);
+ let stillCapture=more.some(x=>x.from[0]===m.to[0]&&x.from[1]===m.to[1]&&x.captures.length);
+ if(m.captures.length&&stillCapture){
+  selected=m.to;render();return;
+ }
+ turn=next;render();checkEnd();
+ if(!gameOver&&$("mode").value==="ai"&&turn!==$("color").value)setTimeout(botMove,250);
+}
+function checkEnd(){
+ let red=board.flat().filter(p=>p?.color==="red").length;
+ let black=board.flat().filter(p=>p?.color==="black").length;
+ if(!red||!black||!multiMoves(board,turn).length){
+  gameOver=true;
+  $("status").textContent=(red>black?"แดง":"ดำ")+" ชนะ!";
+  $("message").textContent="เกมจบแล้ว";
+  render();
+ }
+}
+function evaluate(b,color){
+ let score=0;
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+  let p=b[r][c];if(!p)continue;
+  let v=p.king?180:100;
+  v+=p.color==="red"?(7-r)*2:r*2;
+  score+=p.color===color?v:-v;
+ }
+ return score;
+}
+function minimax(b,depth,alpha,beta,color,maxColor){
+ if(depth===0)return evaluate(b,maxColor);
+ let moves=multiMoves(b,color);
+ if(!moves.length)return color===maxColor?-10000:10000;
+ let maximizing=color===maxColor;
+ let best=maximizing?-Infinity:Infinity;
+ for(let m of moves){
+  let val=minimax(applyMove(b,m),depth-1,alpha,beta,color==="red"?"black":"red",maxColor);
+  if(maximizing){best=Math.max(best,val);alpha=Math.max(alpha,best)}
+  else{best=Math.min(best,val);beta=Math.min(beta,best)}
+  if(beta<=alpha)break;
+ }
+ return best;
+}
+function botMove(){
+ if(busy||gameOver)return;
+ busy=true;thinkingStart=performance.now();
+ let start=thinkingStart;
+ let depth=Number($("level").value)<=3?2:Number($("level").value)<=7?4:6;
+ let moves=multiMoves(board,turn);
+ if(!moves.length){busy=false;checkEnd();return}
+ let best=-Infinity,choice=moves[Math.floor(Math.random()*moves.length)];
+ let color=turn;
+ let snapshot=clone(board);
+ let index=0;
+ function step(){
+  if(gameOver){busy=false;return}
+  let end=Math.min(index+2,moves.length);
+  for(;index<end;index++){
+   let m=moves[index];
+   let val=minimax(applyMove(snapshot,m),depth-1,-Infinity,Infinity,color==="red"?"black":"red",color);
+   if(val>best){best=val;choice=m}
+  }
+  $("think").textContent=((performance.now()-start)/1000).toFixed(1);
+  if(index<moves.length){
+   setTimeout(step,0);
+  }else{
+   totalTime+=(performance.now()-start)/1000;
+   $("total").textContent=totalTime.toFixed(1);
+   busy=false;
+   makeMove(choice);
+  }
+ }
+ step();
+}
+function undo(){
+ if(busy||!history.length)return;
+ let count=$("mode").value==="ai"?Math.min(2,history.length):1;
+ while(count--&&history.length){
+  let h=history.pop();board=h.board;turn=h.turn;
+ }
+ gameOver=false;selected=null;render();
+ $("message").textContent="ย้อนกลับแล้ว";
+}
+function newGame(){
+ board=initialBoard();turn="red";selected=null;
+ history=[];busy=false;gameOver=false;totalTime=0;
+ $("think").textContent="0.0";$("total").textContent="0.0";
+ $("message").textContent="เลือกตัวหมากเพื่อเริ่มเล่น";
+ if($("mode").value==="ai"&&$("color").value==="red"){
+  // ผู้เล่นแดงเริ่มก่อน
+ }
+ if($("mode").value==="ai"&&$("color").value==="black"){
+  setTimeout(botMove,300);
+ }
+ render();
+}
+newGame();
+</script>
 </body>
 </html>
