@@ -1,601 +1,308 @@
-<!DOCTYPE html>
-<html lang="th">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#17130f">
-<title>PRO CHESS | Classic Edition</title>
-
-<style>
-* { box-sizing: border-box; }
-
-:root {
-  --bg: #17130f;
-  --panel: #251e17;
-  --gold: #dfb77b;
-  --muted: #b5a38e;
-  --border: #493827;
-  --light: #f0d9b5;
-  --dark: #956443;
-}
-
-body {
-  margin: 0;
-  min-height: 100vh;
-  color: #f6ecdc;
-  font-family: Georgia, "Tahoma", serif;
-  background:
-    radial-gradient(ellipse at 50% 0%, #453021 0%, transparent 48%),
-    linear-gradient(145deg, #211911, var(--bg) 65%);
-}
-
-button { font: inherit; cursor: pointer; }
-button:focus-visible {
-  outline: 3px solid #ffda8b;
-  outline-offset: 2px;
-}
-
-header {
-  text-align: center;
-  padding: 30px 16px 22px;
-  border-bottom: 1px solid var(--border);
-}
-
-.crest {
-  display: inline-grid;
-  place-items: center;
-  width: 58px;
-  height: 58px;
-  border: 1px solid #9c7649;
-  border-radius: 50%;
-  color: var(--gold);
-  font-size: 37px;
-  background: #2d2117;
-  box-shadow: 0 0 24px #d4a15b22;
-}
-
-h1 {
-  margin: 10px 0 4px;
-  color: var(--gold);
-  font-size: clamp(30px, 6vw, 48px);
-  letter-spacing: 5px;
-}
-
-.subtitle {
-  margin: 0;
-  color: var(--muted);
-  font: 10px Arial, sans-serif;
-  letter-spacing: 3px;
-}
-
-main {
-  width: min(94%, 1000px);
-  margin: 24px auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 270px;
-  gap: 22px;
-  align-items: start;
-}
-
-.panel {
-  background: linear-gradient(145deg, #2c231b, var(--panel));
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 16px;
-  box-shadow: 0 8px 24px #0003;
-}
-
-.game-area { min-width: 0; }
-
-.player {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 4px;
-}
-
-.avatar {
-  width: 42px;
-  height: 42px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  font-size: 29px;
-  background: #372a20;
-  border: 1px solid #60472f;
-}
-
-.player-name { font-weight: bold; }
-.player small {
-  display: block;
-  color: var(--muted);
-  margin-top: 3px;
-}
-
-.turn {
-  margin-left: auto;
-  color: var(--muted);
-  font: 12px Arial, sans-serif;
-}
-
-.player.active .turn {
-  color: #b9e4b5;
-}
-
-.player.active .turn::before {
-  content: "";
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #8bd18c;
-  margin-right: 6px;
-  box-shadow: 0 0 9px #8bd18888;
-}
-
-.frame {
-  padding: clamp(5px, 1.3vw, 12px);
-  background: linear-gradient(135deg, #95633b, #4d301e 45%, #795035);
-  border: 1px solid #b1885d;
-  border-radius: 9px;
-  box-shadow: 0 12px 30px #0007, inset 0 1px 2px #e8c29655;
-}
-
-#board {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  width: 100%;
-  aspect-ratio: 1;
-  overflow: hidden;
-  border: 1px solid #392515;
-}
-
-.square {
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  aspect-ratio: 1;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.light { background: var(--light); }
-.dark { background: var(--dark); }
-.last.light { background: #dfcf75; }
-.last.dark { background: #a79a4c; }
-.selected { background: #c9ae42 !important; }
-.in-check { background: #c65c4e !important; }
-
-.piece {
-  font-family: "DejaVu Sans", "Segoe UI Symbol", "Apple Symbols", serif;
-  font-size: clamp(22px, 6.4vw, 70px);
-  line-height: 1;
-  z-index: 1;
-  user-select: none;
-}
-
-.whitepiece {
-  color: #fff5df;
-  -webkit-text-stroke: 1px #473326;
-  text-shadow: 0 2px 3px #0008;
-}
-
-.blackpiece {
-  color: #211810;
-  -webkit-text-stroke: .5px #120c07;
-  text-shadow: 0 1px 1px #fff6;
-}
-
-.coord {
-  position: absolute;
-  font: bold clamp(8px, 1.5vw, 13px) Arial, sans-serif;
-  pointer-events: none;
-}
-
-.rank { top: 3px; left: 3px; }
-.file { bottom: 2px; right: 3px; }
-.light .coord { color: #865735; }
-.dark .coord { color: #f0d9b5; }
-
-.hint::after {
-  content: "";
-  position: absolute;
-  width: 25%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #29231755;
-}
-
-.capture::after {
-  content: "";
-  position: absolute;
-  inset: 3%;
-  border: 4px solid #8c342c99;
-  border-radius: 50%;
-  pointer-events: none;
-}
-
-#status {
-  padding: 12px;
-  text-align: center;
-  color: var(--gold);
-  background: #302419;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  margin-top: 12px;
-  font-weight: bold;
-}
-
-.controls {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 9px;
-  margin-top: 12px;
-}
-
-.action {
-  padding: 12px 8px;
-  border: 1px solid #6b5035;
-  border-radius: 10px;
-  color: #f6e8d2;
-  background: #38291c;
-  transition: background .15s, transform .15s;
-}
-
-.action:hover { background: #503a27; }
-.action:active { transform: scale(.97); }
-.primary {
-  background: linear-gradient(135deg, #e0b77a, #b8894d);
-  color: #26180c;
-  border-color: #e0b77a;
-  font-weight: bold;
-}
-.primary:hover { background: #e0b77a; }
-
-.sidebar {
-  display: grid;
-  gap: 14px;
-}
-
-h2 {
-  margin: 0 0 14px;
-  font-size: 19px;
-  color: var(--gold);
-}
-
-.history-head, .move {
-  display: grid;
-  grid-template-columns: 38px 1fr 1fr;
-  gap: 5px;
-  padding: 9px 6px;
-}
-
-.history-head {
-  color: var(--muted);
-  font: 11px Arial, sans-serif;
-  border-bottom: 1px solid var(--border);
-}
-
-#history {
-  max-height: 300px;
-  overflow-y: auto;
-  font: 14px Arial, sans-serif;
-}
-
-.move { border-bottom: 1px solid #49382788; }
-.move span:first-child { color: var(--muted); }
-.move:last-child { color: var(--gold); }
-
-.empty, .help {
-  color: var(--muted);
-  font: 14px/1.7 Tahoma, sans-serif;
-}
-
-.help { margin: 0; padding-left: 20px; }
-.help li { margin-bottom: 7px; }
-
-footer {
-  padding: 20px;
-  text-align: center;
-  color: var(--muted);
-  font: 10px Arial, sans-serif;
-  letter-spacing: 2px;
-}
-
-@media (max-width: 760px) {
-  main { grid-template-columns: minmax(0, 1fr); max-width: 560px; gap: 12px; }
-  header { padding: 18px 12px; }
-  .crest { width: 42px; height: 42px; font-size: 27px; }
-  .player { padding: 8px 2px; }
-  .piece { font-size: 8.4vw; }
-}
-
-@media (min-width: 761px) {
-  .piece { font-size: clamp(35px, 4.8vw, 68px); }
-}
-</style>
-</head>
-
-<body>
-<header>
-  <div class="crest" aria-hidden="true">♛</div>
-  <h1>PRO CHESS</h1>
-  <p class="subtitle">CLASSIC CHESS EDITION</p>
-</header>
-
-<main>
-  <section class="game-area">
-    <div class="player" id="black">
-      <div class="avatar">♚</div>
-      <div>
-        <div class="player-name">Black</div>
-        <small>ฝ่ายดำ</small>
-      </div>
-      <span class="turn"></span>
-    </div>
-
-    <div class="frame">
-      <div id="board" aria-label="กระดานหมากรุก"></div>
-    </div>
-
-    <div class="player" id="white">
-      <div class="avatar">♔</div>
-      <div>
-        <div class="player-name">White</div>
-        <small>ฝ่ายขาว</small>
-      </div>
-      <span class="turn"></span>
-    </div>
-
-    <div id="status" role="status">กำลังโหลดกระดาน...</div>
-
-    <div class="controls">
-      <button class="action primary" id="new">↻ เกมใหม่</button>
-      <button class="action" id="undo">↶ ย้อนตาเดิน</button>
-      <button class="action" id="flip">⇅ พลิกกระดาน</button>
-      <button class="action" id="copy">▣ คัดลอก PGN</button>
-    </div>
-  </section>
-
-  <aside class="sidebar">
-    <section class="panel">
-      <h2>♜ ประวัติการเดิน</h2>
-      <div class="history-head">
-        <span>ตาที่</span><span>ขาว</span><span>ดำ</span>
-      </div>
-      <div id="history"></div>
-    </section>
-
-    <section class="panel">
-      <h2>♞ วิธีเล่น</h2>
-      <ol class="help">
-        <li>เลือกตัวหมากของฝ่ายที่ถึงตาเดิน</li>
-        <li>กดช่องที่มีจุดแสดงตำแหน่งเดินได้</li>
-        <li>ผลัดกันเล่นฝ่ายขาวและฝ่ายดำ</li>
-        <li>ชนะเมื่อรุกฆาต (Checkmate)</li>
-      </ol>
-    </section>
-  </aside>
-</main>
-
-<footer>PRO CHESS · CLASSIC EDITION</footer>
-
-<script type="module">
-const board = document.getElementById("board");
-const status = document.getElementById("status");
-const historyBox = document.getElementById("history");
-
-try {
-  const { Chess } = await import(
-    "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm"
-  );
-
-  const game = new Chess();
-  let selected = null;
-  let flipped = false;
-
-  const symbols = {
-    w: { k:"♔", q:"♕", r:"♖", b:"♗", n:"♘", p:"♙" },
-    b: { k:"♚", q:"♛", r:"♜", b:"♝", n:"♞", p:"♟" }
-  };
-
-  const names = { k:"King", q:"Queen", r:"Rook",
-                  b:"Bishop", n:"Knight", p:"Pawn" };
-
-  function render() {
-    board.replaceChildren();
-
-    const files = flipped ? "hgfedcba" : "abcdefgh";
-    const ranks = flipped ? "12345678" : "87654321";
-    const moves = selected
-      ? game.moves({ square: selected, verbose: true })
-      : [];
-
-    const last = game.history({ verbose: true }).at(-1);
-
-    for (const rank of ranks) {
-      for (const file of files) {
-        const square = file + rank;
-        const piece = game.get(square);
-        const cell = document.createElement("button");
-
-        // ใช้พิกัดจริงเพื่อให้สีช่องถูกต้องแม้พลิกกระดาน
-        const dark = (
-          "abcdefgh".indexOf(file) + Number(rank)
-        ) % 2 === 1;
-
-        cell.className = "square " + (dark ? "dark" : "light");
-        cell.setAttribute("aria-label",
-          square + (piece ? " " + names[piece.type] : "")
-        );
-
-        if (last && (last.from === square || last.to === square))
-          cell.classList.add("last");
-
-        if (selected === square) cell.classList.add("selected");
-
-        if (piece?.type === "k" &&
-            piece.color === game.turn() && game.isCheck())
-          cell.classList.add("in-check");
-
-        const legal = moves.find(m => m.to === square);
-        if (legal)
-          cell.classList.add(legal.captured ? "capture" : "hint");
-
-        if (piece) {
-          const span = document.createElement("span");
-          span.className = "piece " +
-            (piece.color === "w" ? "whitepiece" : "blackpiece");
-          span.textContent = symbols[piece.color][piece.type];
-          cell.appendChild(span);
-        }
-
-        if (file === files[0]) {
-          const label = document.createElement("span");
-          label.className = "coord rank";
-          label.textContent = rank;
-          cell.appendChild(label);
-        }
-
-        if (rank === ranks[7]) {
-          const label = document.createElement("span");
-          label.className = "coord file";
-          label.textContent = file;
-          cell.appendChild(label);
-        }
-
-        cell.onclick = () => clickSquare(square);
-        board.appendChild(cell);
-      }
-    }
-
-    updateStatus();
-    updateHistory();
-  }
-
-  function clickSquare(square) {
-    if (game.isGameOver()) return;
-
-    if (selected) {
-      const legal = game.moves({
-        square: selected, verbose: true
-      }).find(m => m.to === square);
-
-      if (legal) {
-        let promotion = "q";
-
-        if (legal.flags.includes("p")) {
-          const choice = prompt(
-            "เลื่อนขั้นเบี้ย: q = Queen, r = Rook, b = Bishop, n = Knight",
-            "q"
-          );
-          if (choice === null) return;
-          if (!["q", "r", "b", "n"].includes(choice.toLowerCase())) {
-            status.textContent = "กรุณาเลือก q, r, b หรือ n";
-            return;
-          }
-          promotion = choice.toLowerCase();
-        }
-
-        game.move({ from: selected, to: square, promotion });
-        selected = null;
-        render();
-        return;
-      }
-    }
-
-    const piece = game.get(square);
-    selected = selected === square ? null :
-      piece && piece.color === game.turn() ? square : null;
-    render();
-  }
-
-  function updateStatus() {
-    const whiteTurn = game.turn() === "w";
-
-    if (game.isCheckmate())
-      status.textContent = "รุกฆาต! " +
-        (whiteTurn ? "ฝ่ายดำชนะ" : "ฝ่ายขาวชนะ");
-    else if (game.isStalemate())
-      status.textContent = "เสมอด้วยการอับ (Stalemate)";
-    else if (game.isDraw())
-      status.textContent = "เกมเสมอ";
-    else
-      status.textContent = "ตาเดิน: " +
-        (whiteTurn ? "ฝ่ายขาว" : "ฝ่ายดำ") +
-        (game.isCheck() ? " · รุก!" : "");
-
-    for (const [id, color] of [["white", "w"], ["black", "b"]]) {
-      const player = document.getElementById(id);
-      const active = !game.isGameOver() && game.turn() === color;
-      player.classList.toggle("active", active);
-      player.querySelector(".turn").textContent = active ? "ถึงตาเดิน" : "";
-    }
-  }
-
-  function updateHistory() {
-    const moves = game.history();
-    historyBox.replaceChildren();
-
-    if (!moves.length) {
-      const empty = document.createElement("p");
-      empty.className = "empty";
-      empty.textContent = "ยังไม่มีการเดิน";
-      historyBox.appendChild(empty);
-      return;
-    }
-
-    for (let i = 0; i < moves.length; i += 2) {
-      const row = document.createElement("div");
-      row.className = "move";
-
-      for (const value of [i / 2 + 1, moves[i], moves[i + 1] || "…"]) {
-        const span = document.createElement("span");
-        span.textContent = value;
-        row.appendChild(span);
-      }
-      historyBox.appendChild(row);
-    }
-    historyBox.scrollTop = historyBox.scrollHeight;
-  }
-
-  document.getElementById("new").onclick = () => {
-    if (game.history().length && !confirm("เริ่มเกมใหม่และล้างตาเดินเดิม?"))
-      return;
-    game.reset();
-    selected = null;
-    render();
-  };
-
-  document.getElementById("undo").onclick = () => {
-    game.undo();
-    selected = null;
-    render();
-  };
-
-  document.getElementById("flip").onclick = () => {
-    flipped = !flipped;
-    render();
-  };
-
-  document.getElementById("copy").onclick = async () => {
-    const pgn = game.pgn();
-    try {
-      await navigator.clipboard.writeText(pgn);
-      status.textContent = "คัดลอก PGN แล้ว";
-    } catch {
-      prompt("คัดลอก PGN ด้านล่าง", pgn);
-    }
-  };
-
-  render();
-} catch (error) {
-  status.textContent = "โหลดระบบหมากรุกไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วรีเฟรช";
-  console.error(error);
-}
-</script>
-</body>
-</html>
+"""PRO CHESS - Python edition (tkinter + python-chess)
+
+ติดตั้ง:  pip install chess
+รัน:      python pro_chess.py
+"""
+import queue
+import random
+import threading
+import tkinter as tk
+from tkinter import ttk
+
+import chess
+import chess.pgn
+
+LIGHT, DARK = "#f0d9b5", "#956443"
+LAST_L, LAST_D = "#dfcf75", "#a79a4c"
+SEL, CHECK = "#c9ae42", "#c65c4e"
+CELL = 70
+
+VAL = {chess.PAWN: 100, chess.KNIGHT: 320, chess.BISHOP: 330,
+       chess.ROOK: 500, chess.QUEEN: 900, chess.KING: 0}
+LEVEL = {"ง่าย": (1, 80), "กลาง": (2, 15), "ยาก": (3, 0)}
+
+
+# ---------------- Bot ----------------
+def evaluate(board):
+    """คะแนนจากมุมมองฝ่ายขาว (บวก = ขาวได้เปรียบ)"""
+    s = 0
+    for sq, p in board.piece_map().items():
+        f, r = chess.square_file(sq), chess.square_rank(sq)
+        v = VAL[p.piece_type]
+        dist = max(abs(f - 3.5), abs(r - 3.5))
+        if p.piece_type in (chess.KNIGHT, chess.BISHOP):
+            v += (3.5 - dist) * 8
+        elif p.piece_type == chess.PAWN:
+            adv = r - 1 if p.color == chess.WHITE else 6 - r
+            v += adv * 6 + (3.5 - abs(f - 3.5)) * 2
+        s += v if p.color == chess.WHITE else -v
+    return s
+
+
+def ordered(board):
+    def key(m):
+        k = 0
+        if board.is_capture(m):
+            victim = board.piece_type_at(m.to_square) or chess.PAWN
+            k += VAL[victim] * 10 - VAL[board.piece_type_at(m.from_square)]
+        if m.promotion:
+            k += 800
+        return -k
+    return sorted(board.legal_moves, key=key)
+
+
+def negamax(board, depth, alpha, beta):
+    if depth == 0:
+        return (1 if board.turn == chess.WHITE else -1) * evaluate(board)
+    moves = ordered(board)
+    if not moves:
+        return -100000 - depth if board.is_check() else 0
+    best = -float("inf")
+    for m in moves:
+        board.push(m)
+        v = -negamax(board, depth - 1, -beta, -alpha)
+        board.pop()
+        best = max(best, v)
+        alpha = max(alpha, best)
+        if alpha >= beta:
+            break
+    return best
+
+
+def best_move(board, depth, noise):
+    board = board.copy()
+    best, best_score = None, -float("inf")
+    for m in ordered(board):
+        board.push(m)
+        v = -negamax(board, depth - 1, -float("inf"), float("inf"))
+        board.pop()
+        v += random.random() * noise
+        if v > best_score:
+            best, best_score = m, v
+    return best
+
+
+# ---------------- GUI ----------------
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("PRO CHESS | Classic Edition")
+        self.configure(bg="#17130f")
+        self.resizable(False, False)
+
+        self.board = chess.Board()
+        self.selected = None
+        self.flipped = False
+        self.thinking = False
+        self.results = queue.Queue()
+
+        self.canvas = tk.Canvas(self, width=CELL * 8, height=CELL * 8,
+                                highlightthickness=0, bg="#392515")
+        self.canvas.grid(row=0, column=0, padx=12, pady=12, columnspan=2)
+        self.canvas.bind("<Button-1>", self.on_click)
+
+        self.status = tk.Label(self, text="", bg="#302419", fg="#dfb77b",
+                               font=("Tahoma", 13, "bold"), pady=8)
+        self.status.grid(row=1, column=0, columnspan=2, sticky="ew", padx=12)
+
+        bar = tk.Frame(self, bg="#17130f")
+        bar.grid(row=2, column=0, columnspan=2, pady=10)
+
+        self.mode = tk.StringVar(value="กลาง")
+        self.side = tk.StringVar(value="ขาว")
+        ttk.OptionMenu(bar, self.mode, "กลาง", "ง่าย", "กลาง", "ยาก",
+                       "เล่น 2 คน", command=lambda _: self.new_game()).pack(side="left", padx=4)
+        ttk.OptionMenu(bar, self.side, "ขาว", "ขาว", "ดำ",
+                       command=lambda _: self.new_game()).pack(side="left", padx=4)
+        for text, cmd in [("↻ เกมใหม่", self.new_game), ("↶ ย้อน", self.undo),
+                          ("⇅ พลิก", self.flip), ("▣ คัดลอก PGN", self.copy_pgn)]:
+            ttk.Button(bar, text=text, command=cmd).pack(side="left", padx=4)
+
+        self.draw()
+
+    # --- helpers
+    def bot_on(self):
+        return self.mode.get() != "เล่น 2 คน"
+
+    def human(self):
+        return chess.WHITE if self.side.get() == "ขาว" else chess.BLACK
+
+    def blocked(self):
+        return self.thinking or (self.bot_on() and self.board.turn != self.human())
+
+    def xy(self, sq):
+        f, r = chess.square_file(sq), chess.square_rank(sq)
+        col = 7 - f if self.flipped else f
+        row = r if self.flipped else 7 - r
+        return col * CELL, row * CELL
+
+    def sq_at(self, x, y):
+        col, row = int(x // CELL), int(y // CELL)
+        if not (0 <= col < 8 and 0 <= row < 8):
+            return None
+        f = 7 - col if self.flipped else col
+        r = row if self.flipped else 7 - row
+        return chess.square(f, r)
+
+    # --- drawing
+    def draw(self):
+        c = self.canvas
+        c.delete("all")
+        last = self.board.peek() if self.board.move_stack else None
+        targets = {m.to_square for m in self.board.legal_moves
+                   if m.from_square == self.selected} if self.selected is not None else set()
+        for sq in chess.SQUARES:
+            x, y = self.xy(sq)
+            dark = (chess.square_file(sq) + chess.square_rank(sq)) % 2 == 0
+            color = DARK if dark else LIGHT
+            if last and sq in (last.from_square, last.to_square):
+                color = LAST_D if dark else LAST_L
+            p = self.board.piece_at(sq)
+            if sq == self.selected:
+                color = SEL
+            if p and p.piece_type == chess.KING and p.color == self.board.turn and self.board.is_check():
+                color = CHECK
+            c.create_rectangle(x, y, x + CELL, y + CELL, fill=color, width=0)
+            if sq in targets:
+                if p:
+                    c.create_oval(x + 4, y + 4, x + CELL - 4, y + CELL - 4,
+                                  outline="#8c342c", width=4)
+                else:
+                    r = CELL * 0.13
+                    c.create_oval(x + CELL / 2 - r, y + CELL / 2 - r,
+                                  x + CELL / 2 + r, y + CELL / 2 + r,
+                                  fill="#6b5a45", width=0)
+            if p:
+                glyph = chess.Piece(p.piece_type, chess.BLACK).unicode_symbol()  # ตัวทึบ
+                fill = "#fff5df" if p.color == chess.WHITE else "#211810"
+                outline = "#473326" if p.color == chess.WHITE else "#120c07"
+                cx, cy = x + CELL / 2, y + CELL / 2
+                font = ("DejaVu Sans", 40)
+                for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    c.create_text(cx + dx, cy + dy, text=glyph, font=font, fill=outline)
+                c.create_text(cx, cy, text=glyph, font=font, fill=fill)
+        files = "hgfedcba" if self.flipped else "abcdefgh"
+        ranks = "12345678" if self.flipped else "87654321"
+        for i in range(8):
+            c.create_text(i * CELL + CELL - 8, 8 * CELL - 8, text=files[i],
+                          font=("Arial", 8, "bold"), fill="#865735")
+            c.create_text(8, i * CELL + 8, text=ranks[i],
+                          font=("Arial", 8, "bold"), fill="#865735")
+        self.update_status()
+
+    def update_status(self):
+        b = self.board
+        white = b.turn == chess.WHITE
+        if b.is_checkmate():
+            t = "รุกฆาต! " + ("ฝ่ายดำชนะ" if white else "ฝ่ายขาวชนะ")
+        elif b.is_stalemate():
+            t = "เสมอด้วยการอับ (Stalemate)"
+        elif b.is_game_over():
+            t = "เกมเสมอ"
+        elif self.thinking:
+            t = "บอทกำลังคิด..."
+        else:
+            t = "ตาเดิน: " + ("ฝ่ายขาว" if white else "ฝ่ายดำ") + (" · รุก!" if b.is_check() else "")
+        self.status.config(text=t)
+
+    # --- interaction
+    def on_click(self, event):
+        if self.board.is_game_over() or self.blocked():
+            return
+        sq = self.sq_at(event.x, event.y)
+        if sq is None:
+            return
+        if self.selected is not None:
+            cands = [m for m in self.board.legal_moves
+                     if m.from_square == self.selected and m.to_square == sq]
+            if cands:
+                move = cands[0]
+                if move.promotion:
+                    pt = self.ask_promotion()
+                    move = chess.Move(move.from_square, move.to_square, pt)
+                self.board.push(move)
+                self.selected = None
+                self.draw()
+                self.maybe_bot()
+                return
+        p = self.board.piece_at(sq)
+        if self.selected == sq or not (p and p.color == self.board.turn):
+            self.selected = None
+        else:
+            self.selected = sq
+        self.draw()
+
+    def ask_promotion(self):
+        win = tk.Toplevel(self)
+        win.title("เลื่อนขั้นเบี้ย")
+        win.transient(self)
+        win.grab_set()
+        choice = {"v": chess.QUEEN}
+        color = self.board.turn
+        for pt in (chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT):
+            def pick(p=pt):
+                choice["v"] = p
+                win.destroy()
+            tk.Button(win, text=chess.Piece(pt, color).unicode_symbol(),
+                      font=("DejaVu Sans", 30), width=2, command=pick).pack(side="left", padx=4, pady=8)
+        self.wait_window(win)
+        return choice["v"]
+
+    # --- bot
+    def maybe_bot(self):
+        if not self.bot_on() or self.board.is_game_over() or self.board.turn == self.human() or self.thinking:
+            return
+        self.thinking = True
+        self.update_status()
+        depth, noise = LEVEL[self.mode.get()]
+        snapshot = self.board.copy()
+        threading.Thread(target=lambda: self.results.put((snapshot, best_move(snapshot, depth, noise))),
+                         daemon=True).start()
+        self.after(100, self.poll_bot)
+
+    def poll_bot(self):
+        try:
+            snap, move = self.results.get_nowait()
+        except queue.Empty:
+            self.after(100, self.poll_bot)
+            return
+        self.thinking = False
+        if snap.fen() == self.board.fen() and move:  # ข้ามถ้าผู้เล่นกดเกมใหม่/ย้อนไปแล้ว
+            self.board.push(move)
+        self.draw()
+        self.maybe_bot()
+
+    # --- controls
+    def new_game(self):
+        self.board = chess.Board()
+        self.selected = None
+        self.flipped = self.bot_on() and self.human() == chess.BLACK
+        self.thinking = False
+        while not self.results.empty():
+            self.results.get_nowait()
+        self.draw()
+        self.maybe_bot()
+
+    def undo(self):
+        if self.thinking or not self.board.move_stack:
+            return
+        self.board.pop()
+        if self.bot_on() and self.board.turn != self.human() and self.board.move_stack:
+            self.board.pop()
+        self.selected = None
+        self.draw()
+        self.maybe_bot()
+
+    def flip(self):
+        self.flipped = not self.flipped
+        self.draw()
+
+    def copy_pgn(self):
+        pgn = str(chess.pgn.Game.from_board(self.board))
+        self.clipboard_clear()
+        self.clipboard_append(pgn)
+        self.status.config(text="คัดลอก PGN แล้ว")
+
+
+if __name__ == "__main__":
+    App().mainloop()
